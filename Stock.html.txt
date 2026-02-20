@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>手機庫存計算</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  body {
+    padding: 10px;
+    background: #f5f5f5;
+    padding-bottom: 120px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 20px;
+    margin: 10px 0;
+    color: #333;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: 10px 5px;
+    text-align: center;
+    font-size: 14px;
+  }
+  th {
+    background: #f2f2f7;
+    font-weight: bold;
+  }
+  input {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    text-align: center;
+    font-size: 16px;
+  }
+  .qty-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .qty-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+    border: none;
+    border-radius: 8px;
+    background: #007aff;
+    color: white;
+  }
+  .qty-btn.minus {
+    background: #ff3b30;
+  }
+  .quantity {
+    width: 60px;
+  }
+  .del-btn {
+    padding: 10px 8px;
+    background: #ff9500;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+  }
+  .action-bar {
+    margin: 15px 0;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+  }
+  .action-bar button {
+    flex: 1;
+    max-width: 160px;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    background: #34c759;
+    color: white;
+  }
+  .action-bar .clear {
+    background: #8e8e93;
+  }
+  .total-sales {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: white;
+    border: 1px solid #ddd;
+    padding: 14px 20px;
+    border-radius: 12px;
+    font-size: 17px;
+    font-weight: bold;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  }
+  .soh-warning {
+    color: #ff3b30;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<h1>商品庫存銷售計算</h1>
+<table id="itemTable">
+<thead>
+  <tr>
+    <th>A Item</th>
+    <th>B Quantity</th>
+    <th>C Price</th>
+    <th>D Sales</th>
+    <th>E 庫存</th>
+    <th>F SOH</th>
+    <th>操作</th>
+  </tr>
+</thead>
+<tbody>
+  <tr class="item-row">
+    <td><input type="text" class="item" placeholder="品名"></td>
+    <td>
+      <div class="qty-box">
+        <button class="qty-btn minus">-</button>
+        <input type="number" class="quantity" value="0" readonly>
+        <button class="qty-btn plus">+</button>
+      </div>
+    </td>
+    <td><input type="number" class="price" placeholder="0"></td>
+    <td class="sales">0.00</td>
+    <td><input type="number" class="stock" placeholder="0"></td>
+    <td class="soh">0</td>
+    <td><button class="del-btn">刪除</button></td>
+  </tr>
+</tbody>
+</table>
+
+<div class="action-bar">
+  <button id="addRow">新增一行</button>
+  <button id="clearAll" class="clear">清空全部</button>
+</div>
+
+<div class="total-sales">
+  Total Sales: <span id="totalSales">0.00</span>
+</div>
+
+<script>
+document.addEventListener('click', function (e) {
+  const row = e.target.closest('.item-row');
+  if (!row) return;
+
+  if (e.target.classList.contains('plus')) {
+    const qty = row.querySelector('.quantity');
+    qty.value = parseInt(qty.value || 0) + 1;
+    calcRow(row);
+    updateTotal();
+  }
+
+  if (e.target.classList.contains('minus')) {
+    const qty = row.querySelector('.quantity');
+    let val = parseInt(qty.value || 0);
+    if (val > 0) val--;
+    qty.value = val;
+    calcRow(row);
+    updateTotal();
+  }
+
+  if (e.target.classList.contains('del-btn')) {
+    const allRows = document.querySelectorAll('.item-row');
+    if (allRows.length > 1) {
+      row.remove();
+      updateTotal();
+    } else {
+      alert('至少保留一行');
+    }
+  }
+});
+
+document.addEventListener('input', function (e) {
+  if (e.target.classList.contains('price') || e.target.classList.contains('stock')) {
+    const row = e.target.closest('.item-row');
+    calcRow(row);
+    updateTotal();
+  }
+});
+
+document.getElementById('addRow').addEventListener('click', function () {
+  const tbody = document.querySelector('#itemTable tbody');
+  const newRow = document.createElement('tr');
+  newRow.className = 'item-row';
+  newRow.innerHTML = `
+    <td><input type="text" class="item" placeholder="品名"></td>
+    <td>
+      <div class="qty-box">
+        <button class="qty-btn minus">-</button>
+        <input type="number" class="quantity" value="0" readonly>
+        <button class="qty-btn plus">+</button>
+      </div>
+    </td>
+    <td><input type="number" class="price" placeholder="0"></td>
+    <td class="sales">0.00</td>
+    <td><input type="number" class="stock" placeholder="0"></td>
+    <td class="soh">0</td>
+    <td><button class="del-btn">刪除</button></td>
+  `;
+  tbody.appendChild(newRow);
+});
+
+document.getElementById('clearAll').addEventListener('click', function () {
+  if (!confirm('確定清空？')) return;
+  document.querySelector('#itemTable tbody').innerHTML = `
+    <tr class="item-row">
+      <td><input type="text" class="item" placeholder="品名"></td>
+      <td>
+        <div class="qty-box">
+          <button class="qty-btn minus">-</button>
+          <input type="number" class="quantity" value="0" readonly>
+          <button class="qty-btn plus">+</button>
+        </div>
+      </td>
+      <td><input type="number" class="price" placeholder="0"></td>
+      <td class="sales">0.00</td>
+      <td><input type="number" class="stock" placeholder="0"></td>
+      <td class="soh">0</td>
+      <td><button class="del-btn">刪除</button></td>
+    </tr>
+  `;
+  updateTotal();
+});
+
+function calcRow(row) {
+  const qty = parseInt(row.querySelector('.quantity').value) || 0;
+  const price = parseFloat(row.querySelector('.price').value) || 0;
+  const stock = parseInt(row.querySelector('.stock').value) || 0;
+
+  const sales = (qty * price).toFixed(2);
+  const soh = stock - qty;
+
+  row.querySelector('.sales').textContent = sales;
+  row.querySelector('.soh').textContent = soh;
+
+  if (soh < 0) {
+    row.querySelector('.soh').classList.add('soh-warning');
+  } else {
+    row.querySelector('.soh').classList.remove('soh-warning');
+  }
+}
+
+function updateTotal() {
+  const allSales = document.querySelectorAll('.sales');
+  let total = 0;
+  allSales.forEach(s => {
+    total += parseFloat(s.textContent) || 0;
+  });
+  document.getElementById('totalSales').textContent = total.toFixed(2);
+}
+</script>
+</body>
+</html>
